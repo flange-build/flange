@@ -155,6 +155,42 @@ FLANGE_RUN_DOCKER_TESTS=1 python -m pytest tests/integration/test_oot_lifecycle.
 默认测试中的 `skipped` 表示没有执行这一层验证，不能写成编译通过。
 涉及板级行为时记录板卡版本、介质、target、源码版本、连接方式及观察结果。
 
+### 构建模型验证
+
+在工具仓库根目录运行 [TLA+ 测试](../tests/tla/test_models.py)。准备 Java 21 和
+[TLA+ Tools 1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0)，
+将校验过的 `tla2tools.jar` 放在仓库外。下例假设它位于仓库的上级目录。
+
+```bash
+export TLA2TOOLS_JAR=../tla2tools.jar
+python -m pytest -s tests/tla
+```
+
+未设置 `TLA2TOOLS_JAR` 时 pytest 跳过这些检查。要验证扩展层，可将 `TLA_WORKSPACE`
+设为包含 `flange.toml` 的工作区目录，运行 `python -m pytest -s tests/tla -k image_plans`。
+TLC（TLA+ 模型检查器）在 pytest 临时目录中运行，`-s` 显示状态数和反例轨迹。
+
+2026-12-26 在宿主机上检查了以下有限模型。未执行目标编译或设备操作。
+
+| 模型 | 输入与检查范围 | TLC 结果 |
+| --- | --- | --- |
+| [ImagePlan](../tests/tla/ImagePlan.tla) | 读取 `BuildEngine.plan("image")`，逐步对照平台依赖图、启用条件和 `TaskPlan.dependencies`，检查顺序、遗漏和重复 | 27 块板、134 个内置目标，共 1,176 个不同状态，通过 |
+| [BuildLocks](../tests/tla/BuildLocks.tla) | 两个 App 构建共享 APT 缓存，目标相同或不同，另一个进程清理第一个目标。检查目标锁重入、资源互斥、异常释放和终止 | 814 个不同状态，通过，未发现死锁 |
+| [Publication](../tests/tla/Publication.tla) | 一次持锁的非 App 组件发布，覆盖旧产物有效、损坏或缺失，强制构建、指纹变化、重命名及写清单失败 | 200 个不同状态，缓存命中条件、失败不写新成功清单、早期失败回滚和终止通过 |
+
+启用 Alpine 层后，`ImagePlan` 检查了 136 个目标、1,192 个不同状态，全部通过。
+其中 134 个内置目标的执行顺序与依赖未变，新增目标为 `luckfox-pico-pro-max-alpine-debug`
+和 `luckfox-pico-pro-max-alpine-release`。
+
+**保留旧版本的性质未通过。** [PreservePrevious](../tests/tla/PreservePrevious.cfg)
+单独检查失败后旧产物和清单是否仍在。TLC 给出 7 个状态的反例，退出码为 12。
+测试读取该轨迹，在临时工作区用模拟配方重建 `kernel` 并改变文件输入。
+真实引擎替换目录、删除备份后才发现指纹变化，最终留下无清单的新文件。
+反例测试通过表示复现成功。修复发布逻辑后，应同步修改模型并将该性质纳入正常检查。
+
+锁和发布模型假设外部操作最终返回、调度满足弱公平、备份恢复自身成功。
+它们未覆盖进程崩溃、断电、目标锁外的读写、跨目录的镜像附属文件或 App 自身的发布路径。
+
 ## 6. 同步文档并提交
 
 | 发生了什么变化 | 更新哪里 |

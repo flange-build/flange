@@ -11,6 +11,7 @@
 | 了解工具并完成第一次操作 | [第一次使用](first-steps.md) | 检查目标，准备 Docker 后查看计划或生成 App |
 | 构建、部署、调试和测试 | [开发指南](development-guide.md) | 找到产物与日志，有设备时完成运行验证 |
 | 排查构建与设备问题 | [维护指南](maintenance-guide.md) | 定位到配置、输入、产物或设备层 |
+| 检查构建顺序、锁和发布失败 | [构建模型验证](maintenance-guide.md#构建模型验证) | 运行 TLC 并在构建引擎中复现反例 |
 | 添加 App、Package、板卡或平台 | [扩展指南](extension-guide.md) | 配置、消费者、产物和验证形成闭环 |
 | 确认能力边界与许可 | [当前限制](limitations.md)、[许可说明](licensing.md) | 明确未覆盖的功能与交付条件 |
 
