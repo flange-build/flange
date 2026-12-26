@@ -1,0 +1,5 @@
+#!/bin/bash
+# 官方工具通过 PATH 查找 fdtoverlay。使用同版内核的合并器，保留共享节点的引用。
+set -xeuo pipefail
+export PATH=/usr/lib/flange/unoq/bin:/usr/sbin:/usr/bin:/sbin:/bin
+exec /usr/lib/flange/unoq/arduino-linux-config "$@"

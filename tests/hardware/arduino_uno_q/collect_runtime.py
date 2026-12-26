@@ -9,13 +9,22 @@ from pathlib import Path
 
 def collect(serial: str) -> dict:
     probes = {
-        'identity': 'cat /sys/firmware/devicetree/base/model; uname -a; cat /proc/cmdline',
+        'identity': 'cat /sys/firmware/devicetree/base/model; uname -a; cat /proc/cmdline; '
+                    'cat /etc/buildinfo',
         'slot': 'od -An -tx1 /sys/firmware/devicetree/base/chosen/arduino,boot-slot',
         'services': 'systemctl is-active qbootctl arduino-router arduino-app-cli '
                     'flange-unoq-data rmtfs tqftpserv adbd qrtr-ns '
                     'systemd-timesyncd lightdm zramswap',
         'failed_units': 'systemctl --failed --no-pager',
-        'mounts': 'findmnt /; findmnt /home/arduino; df -h / /home/arduino',
+        'mounts': 'findmnt /; findmnt /home/arduino; findmnt /boot/efi; df -h / /home/arduino',
+        'carrier': 'arduino-linux-config version && arduino-linux-config hw list --format json '
+                   '&& arduino-linux-config hw show media-carrier --format json',
+        'leds': 'ls -l /dev/leds/builtin; ls -ld /sys/class/leds/unoq:*',
+        'router_serial': 'ls -l /dev/ttyGS0 /run/flange-unoq-serial.ready; '
+                         'systemctl is-active arduino-router-serial.path '
+                         'arduino-router-serial.service',
+        'network_mode': 'systemctl is-enabled ssh.service ssh.socket avahi-daemon.service; '
+                        'systemctl is-active ssh.service ssh.socket avahi-daemon.service',
         'wifi': 'LC_ALL=C nmcli device status; ip -4 address show wlan0; ip -4 route',
         'time': 'timedatectl show -p NTPSynchronized -p TimeUSec',
         'app_cli': 'curl --fail --silent --show-error --max-time 10 '

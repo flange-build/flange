@@ -1,6 +1,12 @@
 {
   "schema": 1,
-  "description": "\u5b98\u65b9 APT \u4e0e Arduino package_index \u7684 2026-09-07 \u56fa\u5b9a\u8f93\u5165\uff1b\u8bb8\u53ef\u968f\u539f\u59cb\u8d44\u6e90\u4fdd\u7559\u3002",
+  "overlay_archive": {
+    "name": "arduino-deb-images",
+    "version": "e7713f1797945296e4ab77dc7040b5d2c32aa047",
+    "url": "https://codeload.github.com/arduino/arduino-deb-images/tar.gz/e7713f1797945296e4ab77dc7040b5d2c32aa047",
+    "sha256": "361045da86e7cf36233029368326fd024800af7e944c44cb79fa648e1dcae48f"
+  },
+  "description": "UNO Q 的固定运行时、板端载板工具和示例依赖，许可随原始资源保留。",
   "resources": [
     {
       "name": "arduino-app-cli",
@@ -32,10 +38,10 @@
     },
     {
       "name": "arduino-linux-config",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "kind": "deb",
-      "url": "https://apt-repo.arduino.cc/pool/main/a/arduino-linux-config/arduino-linux-config_0.2.0-1_arm64.deb",
-      "sha256": "7050e259448c0a64291ab0a6e0c74d9099dd51a1cef6e19c66fca14530e74534"
+      "url": "https://apt-repo.arduino.cc/pool/main/a/arduino-linux-config/arduino-linux-config_0.3.0-1_arm64.deb",
+      "sha256": "cdbf2c9a0d7f3754dff9170c4d3b2e3a2998dfa8099d1b2dd875503f5dc31cb0"
     },
     {
       "name": "arduino-router",
@@ -768,6 +774,78 @@
       "url": "https://gitlab.com/kernel-firmware/linux-firmware/-/raw/20260221/LICENSE.qcom",
       "sha256": "be904cd28cb292b80cdb6cf412ab0d9159d431671e987ad433c1f62e0988a9bc",
       "executable": false
+    },
+    {
+      "name": "Arduino_Modulino",
+      "version": "0.7.0",
+      "url": "https://downloads.arduino.cc/libraries/github.com/arduino-libraries/Arduino_Modulino-0.7.0.zip",
+      "sha256": "0f8cbddc2210d2cfd596c471bb56c887b4e46ce8b7970bf6f3b7aa3bffbf176e",
+      "kind": "library-zip",
+      "license_note": "\u4fdd\u7559\u5f52\u6863\u4e2d\u7684\u4e0a\u6e38\u8bb8\u53ef\u58f0\u660e\uff0c\u6765\u6e90 Arduino library index",
+      "destination": "home/arduino/Arduino/libraries/Arduino_Modulino"
+    },
+    {
+      "name": "ArduinoGraphics",
+      "version": "1.1.4",
+      "url": "https://downloads.arduino.cc/libraries/github.com/arduino-libraries/ArduinoGraphics-1.1.4.zip",
+      "sha256": "9c9ddc6a31fbf42824bbbb174638d994839f965883ef1ebe88184c17c74092b4",
+      "kind": "library-zip",
+      "license_note": "\u4fdd\u7559\u5f52\u6863\u4e2d\u7684\u4e0a\u6e38\u8bb8\u53ef\u58f0\u660e\uff0c\u6765\u6e90 Arduino library index",
+      "destination": "home/arduino/Arduino/libraries/ArduinoGraphics"
+    },
+    {
+      "name": "Arduino_HS300x",
+      "version": "1.0.0",
+      "url": "https://downloads.arduino.cc/libraries/github.com/arduino-libraries/Arduino_HS300x-1.0.0.zip",
+      "sha256": "2c082a8e9e0917f3c389fa235b2b44c2e13c0e14e349d14f675b89d0f1a4c8dd",
+      "kind": "library-zip",
+      "license_note": "\u4fdd\u7559\u5f52\u6863\u4e2d\u7684\u4e0a\u6e38\u8bb8\u53ef\u58f0\u660e\uff0c\u6765\u6e90 Arduino library index",
+      "destination": "home/arduino/Arduino/libraries/Arduino_HS300x"
+    },
+    {
+      "name": "Arduino_LPS22HB",
+      "version": "1.0.2",
+      "url": "https://downloads.arduino.cc/libraries/github.com/arduino-libraries/Arduino_LPS22HB-1.0.2.zip",
+      "sha256": "753f49e460b2f4bb5407fc5193095bf978229ffa377bda60c0571d24a5975db8",
+      "kind": "library-zip",
+      "license_note": "\u4fdd\u7559\u5f52\u6863\u4e2d\u7684\u4e0a\u6e38\u8bb8\u53ef\u58f0\u660e\uff0c\u6765\u6e90 Arduino library index",
+      "destination": "home/arduino/Arduino/libraries/Arduino_LPS22HB"
+    },
+    {
+      "name": "Arduino_LSM6DSOX",
+      "version": "1.1.2",
+      "url": "https://downloads.arduino.cc/libraries/github.com/arduino-libraries/Arduino_LSM6DSOX-1.1.2.zip",
+      "sha256": "9510bdb4e98f699c2acd7431e15993e80e796e7613f4d419303e525525f2c9b7",
+      "kind": "library-zip",
+      "license_note": "\u4fdd\u7559\u5f52\u6863\u4e2d\u7684\u4e0a\u6e38\u8bb8\u53ef\u58f0\u660e\uff0c\u6765\u6e90 Arduino library index",
+      "destination": "home/arduino/Arduino/libraries/Arduino_LSM6DSOX"
+    },
+    {
+      "name": "Arduino_LTR381RGB",
+      "version": "1.0.0",
+      "url": "https://downloads.arduino.cc/libraries/github.com/arduino-libraries/Arduino_LTR381RGB-1.0.0.zip",
+      "sha256": "414f5dcbe2def76905f93c2bf5e1650985cde9a18b815a2a63982666c1947b56",
+      "kind": "library-zip",
+      "license_note": "\u4fdd\u7559\u5f52\u6863\u4e2d\u7684\u4e0a\u6e38\u8bb8\u53ef\u58f0\u660e\uff0c\u6765\u6e90 Arduino library index",
+      "destination": "home/arduino/Arduino/libraries/Arduino_LTR381RGB"
+    },
+    {
+      "name": "STM32duino VL53L4CD",
+      "version": "1.0.5",
+      "url": "https://downloads.arduino.cc/libraries/github.com/stm32duino/STM32duino_VL53L4CD-1.0.5.zip",
+      "sha256": "7ed8b0887be81e9d14f5cfac42ea31914c26a3dbaa3328c1de683944697d04e2",
+      "kind": "library-zip",
+      "license_note": "\u4fdd\u7559\u5f52\u6863\u4e2d\u7684\u4e0a\u6e38\u8bb8\u53ef\u58f0\u660e\uff0c\u6765\u6e90 Arduino library index",
+      "destination": "home/arduino/Arduino/libraries/STM32duino_VL53L4CD"
+    },
+    {
+      "name": "STM32duino VL53L4ED",
+      "version": "1.0.1",
+      "url": "https://downloads.arduino.cc/libraries/github.com/stm32duino/STM32duino_VL53L4ED-1.0.1.zip",
+      "sha256": "84253c02f823b947799e20cba08f518fc598fdb07a5a0181c85a472a26a97fa1",
+      "kind": "library-zip",
+      "license_note": "\u4fdd\u7559\u5f52\u6863\u4e2d\u7684\u4e0a\u6e38\u8bb8\u53ef\u58f0\u660e\uff0c\u6765\u6e90 Arduino library index",
+      "destination": "home/arduino/Arduino/libraries/STM32duino_VL53L4ED"
     }
   ]
 }

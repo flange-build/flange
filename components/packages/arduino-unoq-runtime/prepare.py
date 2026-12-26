@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -46,6 +47,30 @@ def download(resource, cache):
     finally:
         pending.unlink(missing_ok=True)
     return output
+
+
+def cache_overlays(archive: dict, resources: list[dict], cache: Path) -> None:
+    """单文件服务繁忙时从同提交归档取锁定内容。只读取字节，不解包到文件系统。"""
+    revision = archive['version']
+    prefix = f'https://raw.githubusercontent.com/arduino/arduino-deb-images/{revision}/'
+    with tarfile.open(download(archive, cache), 'r:gz') as tree:
+        for item in resources:
+            if not item['url'].startswith(prefix):
+                continue
+            name = item['url'].removeprefix(prefix)
+            entry = tree.getmember(f'arduino-deb-images-{revision}/{name}')
+            if entry.issym() and item.get('symlink'):
+                data = entry.linkname.encode()
+            elif entry.isfile() and not item.get('symlink'):
+                data = tree.extractfile(entry).read()
+            else:
+                raise ValueError(f'归档资源类型不匹配：{name}')
+            if hashlib.sha256(data).hexdigest() != item['sha256']:
+                raise ValueError(f'归档资源摘要不匹配：{name}')
+            output = cache / item['sha256']
+            pending = output.with_suffix('.partial')
+            pending.write_bytes(data)
+            pending.replace(output)
 
 
 def safe_destination(root, relative):
@@ -246,10 +271,20 @@ def main():
         raise SystemExit('UNO Q 仅支持 aarch64')
     dest = Path(os.environ['DESTDIR'])
     cache = Path(os.environ['FLANGE_APP_WORK_DIR']) / 'downloads'
-    resources = json.loads((HERE / 'resources.lock.json').read_text())['resources']
+    lock = json.loads((HERE / 'resources.lock.json').read_text())
+    resources = lock['resources']
     for resource in resources:
         print('核验并准备 ' + resource['name'], flush=True)
-        install_resource(resource, cache, dest)
+        try:
+            install_resource(resource, cache, dest)
+        except urllib.error.HTTPError as error:
+            if not resource['url'].startswith('https://raw.githubusercontent.com/') or (
+                error.code != 429 and not 500 <= error.code < 600
+            ):
+                raise
+            print(f'单文件服务返回 {error.code}，改用已锁定的 Arduino 源码归档', flush=True)
+            cache_overlays(lock['overlay_archive'], resources, cache)
+            install_resource(resource, cache, dest)
     finalize(dest)
 
 
@@ -266,9 +301,38 @@ def privatize_ucm(dest):
         path.write_text(content)
 
 
+def cache_profile_libraries(dest: Path, resources: list[dict]) -> None:
+    """Arduino CLI 1.5.1 的 profile 按库名和版本查找独立缓存，不搜索 sketchbook。"""
+    internal = dest / 'home' / 'arduino' / '.arduino15/internal'
+    for item in resources:
+        if item['kind'] != 'library-zip':
+            continue
+        name = item['name']
+        if not re.fullmatch(r'[A-Za-z0-9_][-A-Za-z0-9_ .]*', name):
+            raise ValueError(f'非法 Arduino 库名：{name}')
+        # 对齐 arduino-cli 的 ProfileLibraryReference.InternalUniqueIdentifier。
+        key = f"{name}@{item['version']}"
+        suffix = hashlib.sha256(key.encode()).hexdigest()[:16]
+        directory = re.sub(r'[^a-zA-Z0-9.-]', '_', key) + '_' + suffix
+        library = safe_destination(dest, item['destination'])
+        if not (library / 'library.properties').is_file():
+            raise ValueError(f'缺少 Arduino 库元数据：{name}')
+        shutil.copytree(library, internal / directory / name, symlinks=True)
+
+
 def finalize(dest):
     """把已校验的资源树连接为 Ubuntu 运行时，不执行上游维护脚本。"""
     privatize_ucm(dest)
+    # 仅为官方载板工具选择与内核配套的合并器，不替换发行版的 fdtoverlay。
+    private = dest / 'usr/lib/flange/unoq'
+    private.mkdir(parents=True, exist_ok=True)
+    (dest / 'usr/bin/arduino-linux-config').rename(private / 'arduino-linux-config')
+    # 信任范围限定在 Cloud Connector，不把生产或预发布环境的 CA 注入整机。
+    certificates = dest / 'usr/local/share/ca-certificates'
+    production = dest / 'usr/share/flange/unoq/cloud-ca'
+    production.mkdir(parents=True, exist_ok=True)
+    (certificates / 'arduino_prod.crt').rename(production / 'arduino_prod.crt')
+    (certificates / 'arduino_staging.crt').unlink(missing_ok=True)
     # 禁用上游自动改写 MCU、浮动固件修复和固定 gpiod v2 generator。
     for relative in ['etc/initramfs-tools/scripts/local-bottom/ath_bdf_override.sh',
                      'usr/lib/systemd/system-generators/systemd-arduino-router.sh']:
@@ -279,6 +343,8 @@ def finalize(dest):
     share = dest / 'usr/share/flange/unoq'
     share.mkdir(parents=True, exist_ok=True)
     shutil.copy2(HERE / 'resources.lock.json', share)
+    resources = json.loads((share / 'resources.lock.json').read_text())['resources']
+    cache_profile_libraries(dest, resources)
     index = dest / 'home/arduino/.arduino15'
     index.mkdir(parents=True, exist_ok=True)
     shutil.copy2(HERE / 'package_index.json', index)

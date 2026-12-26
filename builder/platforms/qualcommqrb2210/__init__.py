@@ -5,11 +5,14 @@ from pathlib import Path
 from builder.artifacts import ArtifactSpec
 
 DTBO_MERGE_AT_BUILD = True
+ACTIVE_DTB = "qrb2210-arduino-imola"
+BASE_DTB = f"{ACTIVE_DTB}-base"
 EXTRA_DEPENDENCIES = {"boot": ["rootfs"]}
 ARTIFACT_NAMES = {
     ("kernel", "modules"): "modules",
     ("kernel", "config"): "config",
     ("kernel", "dtbos"): "overlay",
+    ("kernel", "fdtoverlay"): "fdtoverlay",
     ("bootloader", "firmware"): "firmware",
     ("bootloader", "uboot"): "uboot-boot.img",
     ("rootfs", "rootfs"): "rootfs.img",
@@ -48,6 +51,11 @@ def required_artifacts(component: str, root: Path, config: dict):
         from builder.dtb_overlay import intree_overlays
         if intree_overlays(config):
             outputs.append(ArtifactSpec("dtbos", root / "overlay", "tree", allow_empty=False))
+            if name != BASE_DTB:
+                outputs.append(
+                    ArtifactSpec("base_dtb", root / f"{BASE_DTB}.dtb", allow_empty=False)
+                )
+            outputs.append(ArtifactSpec("fdtoverlay", root / "fdtoverlay", allow_empty=False))
         from builder.config.canonical import kernel_headers_package
         if kernel_headers_package(config):
             outputs.append(ArtifactSpec("headers", root / "headers", "tree", allow_empty=False))

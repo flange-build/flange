@@ -1,0 +1,2 @@
+# 在板上首次请求补全时识别真实设备树，构建容器没有板卡身份。
+source <(arduino-linux-config completion bash)

@@ -1,0 +1,12 @@
+# Arduino App CLI 与 Python Bricks 使用的板载 RGB 通道。LED 属于 sysfs，没有设备节点。
+ACTION!="add|change", GOTO="flange_unoq_leds_end"
+SUBSYSTEM!="leds", GOTO="flange_unoq_leds_end"
+KERNEL!="unoq:*", GOTO="flange_unoq_leds_end"
+RUN+="/usr/bin/mkdir -p /dev/leds/builtin"
+KERNEL=="unoq:user-red1", RUN+="/usr/bin/ln -sfn /sys%p /dev/leds/builtin/led1_r"
+KERNEL=="unoq:user-green1", RUN+="/usr/bin/ln -sfn /sys%p /dev/leds/builtin/led1_g"
+KERNEL=="unoq:user-blue1", RUN+="/usr/bin/ln -sfn /sys%p /dev/leds/builtin/led1_b"
+KERNEL=="unoq:panic-red2", RUN+="/usr/bin/ln -sfn /sys%p /dev/leds/builtin/led2_r"
+KERNEL=="unoq:wlan-green2", RUN+="/usr/bin/ln -sfn /sys%p /dev/leds/builtin/led2_g"
+KERNEL=="unoq:bt-blue2", RUN+="/usr/bin/ln -sfn /sys%p /dev/leds/builtin/led2_b"
+LABEL="flange_unoq_leds_end"

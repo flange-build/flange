@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import pytest
+
 from builder.docker import BuildError
 from builder.platforms.qualcommqrb2210.rootfs import kernel_release, USERDATA_UUID
 
@@ -219,6 +221,52 @@ class UnoQRuntimeTest(unittest.TestCase):
         units = PACKAGE / 'rootfs/etc/systemd/system'
         self.assertFalse(any('burn-bootloader' in p.read_text() for p in units.glob('*.service')))
         self.assertEqual(USERDATA_UUID, '66f6d9a8-6ce3-46f6-b679-a1a1d991ba19')
+
+
+def test_overlay_snapshot_preserves_links_and_rejects_mismatched_bytes(tmp_path: Path) -> None:
+    revision = "a" * 40
+    base = f"https://raw.githubusercontent.com/arduino/arduino-deb-images/{revision}/"
+    source = tmp_path / "source.tar.gz"
+    with tarfile.open(source, "w:gz") as stream:
+        item = tarfile.TarInfo(f"arduino-deb-images-{revision}/payload")
+        item.size = 3
+        stream.addfile(item, io.BytesIO(b"abc"))
+        link = tarfile.TarInfo(f"arduino-deb-images-{revision}/alias")
+        link.type = tarfile.SYMTYPE
+        link.linkname = "payload"
+        stream.addfile(link)
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    archive = dict(name="archive", version=revision, url="https://example.org/snapshot",
+                   sha256=PREPARE.digest(source))
+    source.rename(cache / archive["sha256"])
+    payload = dict(url=base + "payload", sha256=hashlib.sha256(b"abc").hexdigest())
+    alias = dict(url=base + "alias", sha256=hashlib.sha256(b"payload").hexdigest(), symlink=True)
+    PREPARE.cache_overlays(archive, [payload, alias], cache)
+    assert (cache / payload["sha256"]).read_bytes() == b"abc"
+    assert (cache / alias["sha256"]).read_bytes() == b"payload"
+    with pytest.raises(ValueError, match="摘要"):
+        PREPARE.cache_overlays(archive, [dict(payload, sha256="0" * 64)], cache)
+    assert not (cache / ("0" * 64)).exists()
+    with pytest.raises(ValueError, match="类型"):
+        PREPARE.cache_overlays(archive, [dict(alias, symlink=False)], cache)
+
+
+def test_profile_cache_is_versioned_and_separate_from_sketchbook(tmp_path: Path) -> None:
+    destination = Path("home") / "arduino/Arduino/libraries/STM32duino_VL53L4CD"
+    library = tmp_path / destination
+    library.mkdir(parents=True)
+    metadata = library / "library.properties"
+    metadata.write_text("name=STM32duino VL53L4CD\nversion=1.0.5\n")
+    resource = dict(kind="library-zip", name="STM32duino VL53L4CD",
+                    destination=str(destination), version="1.0.5")
+    PREPARE.cache_profile_libraries(tmp_path, [resource])
+    internal = tmp_path / "home" / "arduino/.arduino15/internal"
+    cached = (internal / "STM32duino_VL53L4CD_1.0.5_7e2845a3c673dda2"
+              / "STM32duino VL53L4CD/library.properties")
+    assert cached.read_text() == metadata.read_text()
+    metadata.write_text("modified")
+    assert "version=1.0.5" in cached.read_text()
 
 
 if __name__ == '__main__':

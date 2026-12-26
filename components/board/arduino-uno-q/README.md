@@ -12,7 +12,8 @@
 - 官方救援包固定为 `unoq-bootloader-emmc-linux-251020.zip`，摘要在板配置中声明。
 
 `bootloader/uboot-boot.img` 用于物理 `boot_a/boot_b`；`boot/boot.img` 是物理 `efi` 的 FAT 镜像。
-EFI 包含 Image、最终合成 DTB、匹配 initrd 与 ARM64 systemd-boot。
+EFI 包含 Image、匹配 initrd、ARM64 systemd-boot、出厂与活动 DTB、独立 base 和 9 个载板覆盖。
+两种产品均可通过[板端载板工具](../../../docs/boards/arduino-uno-q.md#在板端切换-media-carrier)选择屏幕和摄像头。
 
 release 使用无 DWARF 的完整驱动配置，debug 保留调试信息；两者保持相同驱动集合。
 `ath10k_snoc` 保持模块形式，由运行时先选择板级 BDF（无线校准文件），再加载无线驱动。

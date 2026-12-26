@@ -1,0 +1,8 @@
+[Unit]
+Description=为 UNO Q 生成本机缺少的 SSH 主机密钥
+Before=ssh.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/ssh-keygen -A
+RemainAfterExit=yes

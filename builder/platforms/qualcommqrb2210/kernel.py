@@ -5,7 +5,8 @@ from pathlib import Path
 
 from builder.config.canonical import kernel_device_tree
 from builder.kernel_base import KernelBuilder
-from builder.dtb_overlay import intree_overlays, build_overlays, copy_declared_overlays
+from builder.dtb_overlay import intree_overlays, copy_declared_overlays
+from builder.platforms.qualcommqrb2210 import BASE_DTB
 
 
 class Qrb2210KernelBuilder(KernelBuilder):
@@ -34,13 +35,15 @@ class Qrb2210KernelBuilder(KernelBuilder):
         # 7.0 的最终 DTB 由内核 Makefile 合成 base + USB-C 音视频 overlay。
         overlays = intree_overlays(config)
         extra = [f"CC=ccache {self.CROSS}gcc", "HOSTCC=ccache gcc"]
-        if build_overlays(config):
+        if overlays:
             extra.append("DTC_FLAGS=-@")
         self.make(src_dir, ["Image", f"{directory}/{name}.dtb", "modules"]
                   + [f"{directory}/{overlay}" for overlay in overlays],
                   arch=self.ARCH, cross=self.CROSS, jobs=config.get("jobs", 0),
                   extra=extra,
                   label="编译 UNO Q 内核、设备树和模块")
+        if overlays:
+            self._compile_fdtoverlay(src_dir)
         self._compile_oot_modules(src_dir, config, config.get("jobs", 0))
         staging = src_dir / "_modules_staging"
         self._clean_modules_staging(staging)
@@ -53,6 +56,16 @@ class Qrb2210KernelBuilder(KernelBuilder):
                 if link.is_symlink():
                     link.unlink()
 
+    def _compile_fdtoverlay(self, src_dir: Path) -> None:
+        # Noble 的 libfdt 1.7.0 会覆盖多个 DTBO 共享节点的 phandle。
+        # 使用同一份已锁定内核源码中的 libfdt，为板端单独交叉编译合并工具。
+        dtc = src_dir / "scripts/dtc"
+        self.docker.run([
+            f"{self.CROSS}gcc", "-O2", "-s", "-static", "-DNO_YAML", "-Ilibfdt",
+            "fdtoverlay.c", "util.c", *map(str, sorted((dtc / "libfdt").glob("*.c"))),
+            "-o", "fdtoverlay-arm64",
+        ], cwd=str(dtc), label="交叉编译 UNO Q 板端 fdtoverlay")
+
     def collect(self, src_dir: Path, config: dict) -> dict:
         directory, name = kernel_device_tree(config)
         outputs = {
@@ -63,7 +76,12 @@ class Qrb2210KernelBuilder(KernelBuilder):
         }
         names = intree_overlays(config)
         if names:
-            stage = self.work_dir("kernel-overlays")
+            if name != BASE_DTB:
+                outputs["base_dtb"] = src_dir / f"arch/arm64/boot/dts/{directory}/{BASE_DTB}.dtb"
+            outputs["fdtoverlay"] = src_dir / "scripts/dtc/fdtoverlay-arm64"
+            # mkdtemp 的工作目录仅容器内 root 可读，发布其下的普通目录供宿主复核。
+            stage = self.work_dir("kernel-overlays") / "overlay"
             copy_declared_overlays(src_dir / f"arch/arm64/boot/dts/{directory}", stage, names)
+            stage.chmod(0o755)
             outputs["dtbos"] = stage
         return outputs

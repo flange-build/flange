@@ -8,10 +8,16 @@ Debian APT 软件源。`prepare.py` 是实际构建入口，缺少资源或校�
 
 - Arduino CLI 1.5.1、Router 0.10.0、App CLI 0.13.0、App Lab 0.10.0、radio firmware 0.7.0：
   [Arduino APT 索引](https://apt-repo.arduino.cc/dists/stable/main/binary-arm64/Packages)。
+- Arduino Linux Config 0.3.0 提供 `hw` 和兼容的 `carrier` 命令。Cloud Connector 0.1.0
+  通过服务专用的 `SSL_CERT_DIR` 读取生产 CA。预发布 CA 不加入系统信任库。
 - Zephyr core 0.90.0 及全部 ARM64 工具依赖：
   [Arduino package index](https://downloads.arduino.cc/packages/package_index.json)。
   App CLI 0.13.0 默认 core 约束为 `<1.0.0`，所以没有盲用已经发布的 core 1.0.0。
-- Arduino_RouterBridge 0.4.3、Arduino_RPClite 0.3.0：官方 library index。
+- [官方库索引](https://downloads.arduino.cc/libraries/library_index.json.gz)固定 14 个库，
+  包括 Arduino_RouterBridge 0.4.3、Arduino_RPClite 0.3.0 及示例所需的 Arduino_Modulino 0.7.0 和 7 项依赖。
+  同时安装到 sketchbook 和独立的版本缓存。后者遵循
+  [Arduino CLI 的 profile 解析](https://github.com/arduino/arduino-cli/blob/v1.5.1/commands/instances.go#L375-L443)，
+  供 App CLI 0.13.0 示例的 `sketch.yaml` 使用。
 - Qualcomm/Atheros firmware 20250410-2：Debian non-free-firmware，仅取固件与许可，
   放入 `/usr/lib/firmware/updates`，不安装 Debian 动态库。
 - qbootctl 0.2.2：对齐 Debian trixie 的源码版本，在 Ubuntu 内交叉编译，取代 noble 的旧版。
@@ -20,6 +26,7 @@ Debian APT 软件源。`prepare.py` 是实际构建入口，缺少资源或校�
 - OpenOCD 与 ALSA UCM（音频用例管理）配置：arduino-deb-images 固定提交
   `e7713f1797945296e4ab77dc7040b5d2c32aa047`，每个输入另校验 SHA256。定制 codec 宏
   移入 `Qualcomm/qcm2290/codecs` 并重写 Include，避免覆盖 Ubuntu 的共享 UCM 文件。
+  GitHub 单文件服务返回 HTTP 429 或 5xx 时改用同一提交的归档，核对归档摘要后逐项复核文件和链接内容。
 
 资源锁里的版本、URL、摘要都是实查值。后续升级必须整体更新输入并重新完成 ABI、MCU 编译与实板验收。
 上游源码、原始 DEB 内的版权说明和固件许可证随内容保留；qbootctl 源码一并装入文档目录。
@@ -47,10 +54,12 @@ Router 使用 `/dev/ttyHS1` 115200；GPIO 设置先验证 `arduino,imola`，兼�
 ## USB 设备端
 
 独立 `usb/` vendor 组件固定 Arduino adbd 34.0.5-12arduino7，保留 UID1000、bash
-与 USB 断连补丁；其 Android 动态库由 Ubuntu APT 提供，已实际通过 `ldd -r`，
-没有混入 Debian 系统库。主组件通过 `build.deps` 正式依赖此组件。自有 configfs gadget
-使用 VID 2341/PID 0078、FunctionFS UID/GID1000 及 ACM GS0，校验板卡/唯一 UDC，
-reset 先解绑并完整清理，支持重复 setup/activate/reset；debug 已有实际 ADB 连接记录，完整双角色与重连组合仍未验收。
+与 USB 断连补丁。其 Android 动态库由 Ubuntu APT 提供，主组件通过 `build.deps` 依赖此组件。
+configfs gadget 使用 VID 2341/PID 0078、FunctionFS UID/GID 1000 及 ACM GS0。
+等待唯一 UDC 和 FunctionFS 描述符就绪后，复核挂载、功能链接与 `ttyGS0` 分配。
+绑定成功才创建 `/run/flange-unoq-serial.ready` 触发 Router 串口代理。
+解绑后撤销标记并释放代理，再清理 gadget。既有 debug 实测覆盖 ADB 基本连接，
+新的重连时序与 USB 双角色切换仍需实板验证。
 
 ## Bricks 与模型
 
@@ -87,5 +96,12 @@ qbootctl 成功标记必须由前级启动槽位确定：优先读取 U-Boot EFI
 `/chosen/arduino,boot-slot`，命令行若也携带 slot_suffix 必须一致；前级未传参时，仅接受 GPT 中唯一可启动的 boot 槽，
 另一槽必须完全不可启动；不按优先级猜测，不默认写 A。该回退与重复重启已实机验证。
 
-`arduino-linux-config` 的 carrier 功能需要特定 EFI/DTB 路径，标准 UNO Q 与 `waveshare-display-10.1a` 使用构建期配置。
-Waveshare 屏幕、触摸与 LED 已单独验证；任意 Media Carrier 在线修改 DTB 或其他 CSI/DSI 配件不在该范围。App Lab 的发行版升级功能也不能代替 flange 镜像构建与升级流程。
+板端通过 `boot-efi.mount` 挂载 EFI 分区。载板工具在
+[`/boot/efi/dtb/qcom/`](https://github.com/arduino/arduino-linux-config/blob/v0.3.0/internal/config/config.go#L34-L41)
+读取 base 和 9 个 DTBO，更新活动设备树。Ubuntu 24.04 的 libfdt 1.7.0 在叠加多个
+共享 GPIO 节点时可能产生失效引用。板端工具使用同一内核源码交叉编译的私有
+`fdtoverlay`，其余程序继续使用系统版本。操作见[载板配置](../../../docs/boards/arduino-uno-q.md#在板端切换-media-carrier)。
+
+App Lab 通过 [buildinfo](https://github.com/arduino/arduino-app-cli/blob/v0.13.0/pkg/board/os_image.go)
+识别实际构建日期与 flange 产品。Ubuntu、内核和 Arduino 固定资源仍由 flange 统一更新。
+变更库或工具后需成套部署新版 userdata，先备份用户应用与模型。保留旧 userdata 不会自动迁移资源锁。

@@ -158,6 +158,213 @@
       "archiveFileName": "Arduino_RouterBridge-0.4.3.zip",
       "size": 49516,
       "checksum": "SHA-256:700e12d2d26dbf8365b4a9df5e2dc596b573392ef83e81e41d12db1e2cf5dceb"
+    },
+    {
+      "name": "Arduino_Modulino",
+      "version": "0.7.0",
+      "author": "Arduino",
+      "maintainer": "Arduino <info@arduino.cc>",
+      "sentence": "Arduino Library for Modulinos",
+      "paragraph": "The Arduino Modulino\u00ae Library simplifies the integration of Modulino\u00ae, compact devices that connect via Qwiic and communicate over I2C. It provides an easy-to-use interface for working with sensors, actuators, and other modules on Arduino boards.",
+      "website": "https://github.com/arduino-libraries/Modulino",
+      "category": "Communication",
+      "architectures": [
+        "*"
+      ],
+      "types": [
+        "Arduino"
+      ],
+      "repository": "https://github.com/arduino-libraries/Arduino_Modulino.git",
+      "providesIncludes": [
+        "Arduino_Modulino.h"
+      ],
+      "dependencies": [
+        {
+          "name": "STM32duino VL53L4CD"
+        },
+        {
+          "name": "STM32duino VL53L4ED"
+        },
+        {
+          "name": "Arduino_LSM6DSOX"
+        },
+        {
+          "name": "Arduino_LPS22HB"
+        },
+        {
+          "name": "Arduino_HS300x"
+        },
+        {
+          "name": "ArduinoGraphics"
+        },
+        {
+          "name": "Arduino_LTR381RGB"
+        }
+      ],
+      "url": "https://downloads.arduino.cc/libraries/github.com/arduino-libraries/Arduino_Modulino-0.7.0.zip",
+      "archiveFileName": "Arduino_Modulino-0.7.0.zip",
+      "size": 1226179,
+      "checksum": "SHA-256:0f8cbddc2210d2cfd596c471bb56c887b4e46ce8b7970bf6f3b7aa3bffbf176e"
+    },
+    {
+      "name": "ArduinoGraphics",
+      "version": "1.1.4",
+      "author": "Arduino",
+      "maintainer": "Arduino <info@arduino.cc>",
+      "sentence": "Core graphics library for Arduino.",
+      "paragraph": "Based on the Processing API.",
+      "website": "http://github.com/arduino-libraries/ArduinoGraphics",
+      "category": "Display",
+      "architectures": [
+        "samd",
+        "renesas_uno"
+      ],
+      "types": [
+        "Arduino"
+      ],
+      "repository": "https://github.com/arduino-libraries/ArduinoGraphics.git",
+      "providesIncludes": [
+        "ArduinoGraphics.h"
+      ],
+      "url": "https://downloads.arduino.cc/libraries/github.com/arduino-libraries/ArduinoGraphics-1.1.4.zip",
+      "archiveFileName": "ArduinoGraphics-1.1.4.zip",
+      "size": 55898,
+      "checksum": "SHA-256:9c9ddc6a31fbf42824bbbb174638d994839f965883ef1ebe88184c17c74092b4"
+    },
+    {
+      "name": "Arduino_HS300x",
+      "version": "1.0.0",
+      "author": "Arduino",
+      "maintainer": "Arduino <info@arduino.cc>",
+      "sentence": "Allows you to read the temperature and humidity sensors of your Nano 33 BLE Sense R2.",
+      "website": "http://github.com/arduino-libraries/Arduino_HS300x",
+      "category": "Sensors",
+      "architectures": [
+        "*"
+      ],
+      "types": [
+        "Arduino"
+      ],
+      "repository": "https://github.com/arduino-libraries/Arduino_HS300x.git",
+      "providesIncludes": [
+        "Arduino_HS300x.h"
+      ],
+      "url": "https://downloads.arduino.cc/libraries/github.com/arduino-libraries/Arduino_HS300x-1.0.0.zip",
+      "archiveFileName": "Arduino_HS300x-1.0.0.zip",
+      "size": 7232,
+      "checksum": "SHA-256:2c082a8e9e0917f3c389fa235b2b44c2e13c0e14e349d14f675b89d0f1a4c8dd"
+    },
+    {
+      "name": "Arduino_LPS22HB",
+      "version": "1.0.2",
+      "author": "Arduino",
+      "maintainer": "Arduino <info@arduino.cc>",
+      "sentence": "Allows you to read the pressure sensor of your Nano 33 BLE Sense.",
+      "website": "http://github.com/arduino-libraries/Arduino_LPS22HB",
+      "category": "Sensors",
+      "architectures": [
+        "*"
+      ],
+      "types": [
+        "Arduino"
+      ],
+      "repository": "https://github.com/arduino-libraries/Arduino_LPS22HB.git",
+      "providesIncludes": [
+        "Arduino_LPS22HB.h"
+      ],
+      "url": "https://downloads.arduino.cc/libraries/github.com/arduino-libraries/Arduino_LPS22HB-1.0.2.zip",
+      "archiveFileName": "Arduino_LPS22HB-1.0.2.zip",
+      "size": 18052,
+      "checksum": "SHA-256:753f49e460b2f4bb5407fc5193095bf978229ffa377bda60c0571d24a5975db8"
+    },
+    {
+      "name": "Arduino_LSM6DSOX",
+      "version": "1.1.2",
+      "author": "Arduino",
+      "maintainer": "Arduino <info@arduino.cc>",
+      "sentence": "Allows you to read the accelerometer and gyroscope values from the LSM6DSOX IMU on your Arduino Nano RP2040 Connect.",
+      "website": "https://github.com/arduino-libraries/Arduino_LSM6DSOX",
+      "category": "Sensors",
+      "architectures": [
+        "*"
+      ],
+      "types": [
+        "Arduino"
+      ],
+      "repository": "https://github.com/arduino-libraries/Arduino_LSM6DSOX.git",
+      "providesIncludes": [
+        "Arduino_LSM6DSOX.h"
+      ],
+      "url": "https://downloads.arduino.cc/libraries/github.com/arduino-libraries/Arduino_LSM6DSOX-1.1.2.zip",
+      "archiveFileName": "Arduino_LSM6DSOX-1.1.2.zip",
+      "size": 20383,
+      "checksum": "SHA-256:9510bdb4e98f699c2acd7431e15993e80e796e7613f4d419303e525525f2c9b7"
+    },
+    {
+      "name": "Arduino_LTR381RGB",
+      "version": "1.0.0",
+      "author": "Arduino",
+      "maintainer": "Arduino <info@arduino.cc>",
+      "sentence": "Library for the Lite-On LTR381RGB color and ambient light sensor.",
+      "paragraph": "This library provides an easy-to-use interface to read RGB, IR, and ambient light values from the Lite-On LTR381RGB sensor. It supports calibration, gain and resolution configuration, lux calculation, and conversion to HSV/HSL color spaces.",
+      "website": "https://github.com/arduino-libraries/Arduino_LTR381RGB",
+      "category": "Sensors",
+      "architectures": [
+        "*"
+      ],
+      "types": [
+        "Arduino"
+      ],
+      "repository": "https://github.com/arduino-libraries/Arduino_LTR381RGB.git",
+      "providesIncludes": [
+        "Arduino_LTR381RGB.h"
+      ],
+      "url": "https://downloads.arduino.cc/libraries/github.com/arduino-libraries/Arduino_LTR381RGB-1.0.0.zip",
+      "archiveFileName": "Arduino_LTR381RGB-1.0.0.zip",
+      "size": 19193,
+      "checksum": "SHA-256:414f5dcbe2def76905f93c2bf5e1650985cde9a18b815a2a63982666c1947b56"
+    },
+    {
+      "name": "STM32duino VL53L4CD",
+      "version": "1.0.5",
+      "author": "SRA",
+      "maintainer": "stm32duino",
+      "sentence": "Allows controlling the VL53L4CD (Time-of-Flight)",
+      "paragraph": "This library provides simple range measure in mm.",
+      "website": "https://github.com/stm32duino/VL53L4CD",
+      "category": "Device Control",
+      "architectures": [
+        "*"
+      ],
+      "types": [
+        "Contributed"
+      ],
+      "repository": "https://github.com/stm32duino/VL53L4CD.git",
+      "url": "https://downloads.arduino.cc/libraries/github.com/stm32duino/STM32duino_VL53L4CD-1.0.5.zip",
+      "archiveFileName": "STM32duino_VL53L4CD-1.0.5.zip",
+      "size": 25517,
+      "checksum": "SHA-256:7ed8b0887be81e9d14f5cfac42ea31914c26a3dbaa3328c1de683944697d04e2"
+    },
+    {
+      "name": "STM32duino VL53L4ED",
+      "version": "1.0.1",
+      "author": "SRA",
+      "maintainer": "stm32duino",
+      "sentence": "Allows controlling the VL53L4ED (Time-of-Flight)",
+      "paragraph": "This library provides simple range measure in mm.",
+      "website": "https://github.com/stm32duino/VL53L4ED",
+      "category": "Device Control",
+      "architectures": [
+        "*"
+      ],
+      "types": [
+        "Contributed"
+      ],
+      "repository": "https://github.com/stm32duino/VL53L4ED.git",
+      "url": "https://downloads.arduino.cc/libraries/github.com/stm32duino/STM32duino_VL53L4ED-1.0.1.zip",
+      "archiveFileName": "STM32duino_VL53L4ED-1.0.1.zip",
+      "size": 25852,
+      "checksum": "SHA-256:84253c02f823b947799e20cba08f518fc598fdb07a5a0181c85a472a26a97fa1"
     }
   ]
 }

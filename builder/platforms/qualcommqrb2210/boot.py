@@ -8,6 +8,7 @@ from builder.base import ComponentBuilder
 from builder.config.canonical import kernel_device_tree
 from builder.partition.layout import PartitionLayout
 from builder.dtb_overlay import build_overlays, intree_overlays
+from builder.platforms.qualcommqrb2210 import ACTIVE_DTB, BASE_DTB
 
 
 def validate_arm64_efi(path: Path) -> None:
@@ -21,12 +22,13 @@ def validate_arm64_efi(path: Path) -> None:
         raise ValueError(f"EFI 文件不是 ARM64 PE: {path}")
 
 
-def render_entry(config: dict, dtb: str) -> str:
+def render_entry(config: dict, dtb: str, *, factory: bool = False) -> str:
     """所有路径以 ESP 根为基准，禁止启动参数注入额外条目。"""
     args = config["boot"]["kernel_args"]
     if not args or any(char in args for char in "\r\n\0"):
         raise ValueError("boot.kernel_args 必须是非空单行文本")
-    return ("title flange Arduino UNO Q\nlinux /Image\ninitrd /initrd.img\n"
+    title = "flange Arduino UNO Q" + (" (factory DTB)" if factory else "")
+    return (f"title {title}\nlinux /Image\ninitrd /initrd.img\n"
             f"devicetree /dtb/{dtb}.dtb\noptions {args}\n")
 
 
@@ -45,12 +47,17 @@ class Qrb2210BootBuilder(ComponentBuilder):
             raise RuntimeError("boot 构建需要 WorkspaceContext")
         target = self.context.target_dir
         _, dtb = kernel_device_tree(config)
+        active = f"qcom/{ACTIVE_DTB}"
+        active_path = f"dtb/{active}.dtb"
         inputs = {
             "Image": target / "kernel/Image",
-            f"dtb/{dtb}.dtb": target / f"kernel/{dtb}.dtb",
+            active_path: target / f"kernel/{dtb}.dtb",
+            f"dtb/qcom/{BASE_DTB}.dtb": target / f"kernel/{BASE_DTB}.dtb",
             "initrd.img": target / "rootfs/initrd.img",
             "EFI/BOOT/BOOTAA64.EFI": target / "rootfs/bootaa64.efi",
         }
+        for name in intree_overlays(config):
+            inputs[f"dtb/qcom/{name}"] = target / "kernel/overlay" / name
         for path in inputs.values():
             if not path.is_file() or path.stat().st_size == 0:
                 raise FileNotFoundError(f"boot 必需上游产物缺失: {path}")
@@ -69,9 +76,11 @@ class Qrb2210BootBuilder(ComponentBuilder):
                 if not path.is_file():
                     raise FileNotFoundError(f"构建期覆盖缺少 DTBO: {path}")
             merged = self._work / f"{dtb}.dtb"
-            self.docker.run(["fdtoverlay", "-i", str(inputs[f"dtb/{dtb}.dtb"]),
+            self.docker.run(["fdtoverlay", "-i", str(inputs[active_path]),
                              "-o", str(merged), *map(str, paths)], label="合并板级设备树覆盖")
-            inputs[f"dtb/{dtb}.dtb"] = merged
+            inputs[active_path] = merged
+        # 板端工具只更新活动设备树。备用入口保留初始产品的 USB-C 或屏幕配置。
+        inputs["dtb/factory.dtb"] = inputs[active_path]
         esp = self._work / "esp"
         for relative, source in inputs.items():
             destination = esp / relative
@@ -79,7 +88,8 @@ class Qrb2210BootBuilder(ComponentBuilder):
             shutil.copyfile(source, destination)
         entries = esp / "loader/entries"
         entries.mkdir(parents=True)
-        (entries / "flange.conf").write_text(render_entry(config, dtb))
+        (entries / "flange.conf").write_text(render_entry(config, active))
+        (entries / "factory.conf").write_text(render_entry(config, "factory", factory=True))
         (esp / "loader/loader.conf").write_text("default flange.conf\ntimeout 3\neditor no\n")
         payload_size = sum(path.stat().st_size for path in esp.rglob("*") if path.is_file())
         if payload_size + 8 * 1024 * 1024 > partition.size_bytes:

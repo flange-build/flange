@@ -5,7 +5,10 @@
 set -euo pipefail
 
 panel=/sys/firmware/devicetree/base/soc@0/display-subsystem@5e00000/dsi@5e94000/dsi_panel@0/compatible
-if [[ -r "$panel" ]] && tr '\0' '\n' < "$panel" | grep -qx 'waveshare,10.1-dsi-touch-a'; then
+touch=/sys/firmware/devicetree/base/soc@0/cci@5c1b000/i2c-bus@0/goodix@5d
+# 通过官方工具切换的面板没有板私有触摸旋转，需保留原生方向。
+if [[ -r "$panel" && -e "$touch/touchscreen-swapped-x-y" ]] &&
+    tr '\0' '\n' < "$panel" | grep -qx 'waveshare,10.1-dsi-touch-a'; then
 	xrandr --output DSI-1 --rotate right || true
 fi
 exit 0

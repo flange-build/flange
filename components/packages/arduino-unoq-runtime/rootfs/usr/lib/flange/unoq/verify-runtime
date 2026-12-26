@@ -1,13 +1,21 @@
 #!/usr/bin/python3
 """构建期核验实际 ELF 依赖、固定 MCU core 和固件；不执行任何刷写。"""
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
 
-required = [
+programs = [
     '/usr/bin/arduino-cli', '/usr/bin/arduino-router', '/usr/bin/arduino-app-cli',
     '/usr/bin/app-lab', '/opt/openocd/bin/openocd',
+    '/usr/lib/flange/unoq/arduino-linux-config', '/usr/lib/flange/unoq/bin/fdtoverlay',
+]
+required = [
+    '/usr/bin/arduino-linux-config', '/etc/systemd/system/boot-efi.mount',
+    '/usr/share/flange/unoq/cloud-ca/arduino_prod.crt', '/etc/buildinfo',
+    '/etc/udev/rules.d/30-flange-unoq-builtin-leds.rules',
+    '/usr/share/applications/ArduinoAppLab.desktop', '/etc/xdg/autostart/ArduinoAppLab.desktop',
     '/home/arduino/.arduino15/packages/arduino/hardware/zephyr/0.90.0/boards.txt',
     '/usr/lib/firmware/updates/qcom/qcm2290/adsp.mbn',
     '/usr/lib/firmware/updates/qcom/qcm2290/modem.mbn',
@@ -24,7 +32,7 @@ required = [
     '/etc/avahi/services/arduino.service',
     '/usr/share/xgreeters/lightdm-gtk-greeter.desktop',
 ]
-for item in required:
+for item in programs + required:
     if not Path(item).is_file():
         raise SystemExit(f'UNO Q 必需资源缺失：{item}')
 # WCN3988 从控制器 ROM 版本派生 apbtfwNN/apnvNN，离线保证提供成对资源。
@@ -32,11 +40,13 @@ qca = Path('/usr/lib/firmware/updates/qca')
 pairs = [p for p in qca.glob('apbtfw*.tlv') if (qca / ('apnv' + p.stem[6:] + '.bin')).is_file()]
 if not pairs:
     raise SystemExit('WCN3988 Bluetooth firmware 缺少 apbtfwNN.tlv/apnvNN.bin 配对')
-for program in ['qrtr-ns', 'rmtfs', 'tqftpserv', 'qbootctl', 'gpioset', 'docker', 'ctr', 'readelf']:
+for program in ['qrtr-ns', 'rmtfs', 'tqftpserv', 'qbootctl', 'gpioset', 'docker', 'ctr', 'readelf',
+                'xfce4-terminal', 'nm-applet', 'blueman-manager', 'pavucontrol', 'onboard',
+                'epiphany', 'gst-launch-1.0', 'cam']:
     if not shutil.which(program):
         raise SystemExit(f'UNO Q 缺少运行时命令：{program}')
 results = []
-for item in required[:5]:
+for item in programs:
     header = subprocess.check_output(['readelf', '-h', item], text=True)
     if 'AArch64' not in header:
         raise SystemExit(f'运行时 ELF 架构错误：{item}')
@@ -49,6 +59,15 @@ for item in required[:5]:
     if check.returncode or 'not found' in output or 'undefined symbol' in output:
         raise SystemExit(f'Ubuntu ABI 不兼容：{item}\n{output}')
     results.append({'path': item, 'linkage': 'dynamic', 'dependencies': output})
+subprocess.run(['/usr/lib/flange/unoq/bin/fdtoverlay', '--version'], check=True)
+completions = Path('/etc/bash_completion.d')
+completions.mkdir(exist_ok=True)
+for name in ('arduino-cli', 'arduino-app-cli'):
+    text = subprocess.check_output([name, 'completion', 'bash'], text=True,
+                                   env={**os.environ, 'ARDUINO_APP_CLI__ALLOW_ROOT': 'true'})
+    if not text.strip():
+        raise SystemExit(f'{name} 未生成 Bash 补全')
+    (completions / f'{name}.bash').write_text(text)
 subprocess.run(['arduino-cli', 'version'], check=True)
 subprocess.run(['arduino-cli', 'core', 'list', '--config-file',
                 '/home/arduino/.arduino15/arduino-cli.yaml'], check=True)

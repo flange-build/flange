@@ -2,8 +2,8 @@
 
 UNO Q 使用 QRB2210 Linux 主处理器和 STM32U585 MCU（微控制器）。flange 提供 Ubuntu、
 Arduino 工具链、Router/Bridge、App CLI、Bricks 及离线运行资源。
-默认 debug 镜像已完成全量刷写、重复启动、启动成功标记和 Linux 到 MCU 的上传/RPC 验证；
-下方验证表限定实际完成范围，release 和 App Lab 桌面端的完整流程不能由此推定。
+可通过 USB 连接主机上的 App Lab，也可在本机 Xfce 桌面开发。
+历史 debug 实板结果和当前版本的离线检查分别列在[验证结果](#已验证结果与限制)中。
 
 [板卡索引](README.md) · [运行时与资源版本](../../components/packages/arduino-unoq-runtime/README.md)
 
@@ -22,8 +22,8 @@ flange build image
 flange flash --list
 ```
 
-发布变体为 `arduino-uno-q-default-release`。debug 默认用户及密码均为 `arduino`；release 未设置
-可登录密码，部署前应通过产品配置准备登录凭据。两个变体都保留 Arduino 所需的 UID 1000。
+发布变体为 `arduino-uno-q-default-release`。debug 默认用户及密码均为 `arduino`，限开发环境。
+release 首次使用请通过 USB 连接 App Lab 设置口令，再开启网络模式。两个变体都保留 UID 1000。
 第一次构建会下载固定源码、固件、工具链和 OCI（容器镜像）资源，需要网络和足够构建空间。
 
 组件也可以单独构建；构建引擎自动补齐依赖：
@@ -41,7 +41,7 @@ flange build image
 
 | 组件产物 | 用途/物理分区 |
 | --- | --- |
-| `kernel/Image`、DTB、modules、config | Linux 内核及匹配模块；不是 `boot_a` 的内容 |
+| `kernel/Image`、DTB、overlay、modules、config、fdtoverlay | Linux 内核、模块、载板覆盖与板端设备树合并器 |
 | `bootloader/uboot-boot.img` | 含 U-Boot 的 Android boot 容器，写 `boot_a`、`boot_b` |
 | `boot/boot.img` | 含 systemd-boot、Image、DTB、initrd 的 EFI 文件系统，写 `efi` |
 | `rootfs/rootfs.img` | Ubuntu 系统，写 `rootfs` |
@@ -108,6 +108,30 @@ flange flash boot_a --yes
 UNO Q 不支持 `--no-reboot`，因为 QDL 会自行复位。它也不使用现有 QCS6490 的 UFS/SPI 初始化或
 `--raw` 整盘流程；独立 flange ADB recovery 尚未启用。
 
+## 从桌面或主机使用
+
+板端默认主机名为 `uno-q`。连接支持供电的 USB-C 扩展坞、显示器和键鼠后登录 Xfce。
+App Lab 随桌面会话启动，也可从应用菜单或桌面快捷方式打开。登录界面提供 Onboard 屏幕键盘。
+桌面预装终端、网络和蓝牙托盘、音量控制、Mousepad、归档与可移动设备工具。
+浏览器采用 Ubuntu 原生的 GNOME Web（Epiphany），与[官方桌面](https://docs.arduino.cc/tutorials/uno-q/single-board-computer/)的 Chromium 有差异。
+
+在 PC 端使用 USB 时，保持板卡为 USB 设备角色。ADB 和串口共用组合设备，不能同时把同一
+USB-C 口当作扩展坞主机。debug 默认启用 SSH 和 Avahi，release 的网络入口由
+[App Lab 网络模式](https://docs.arduino.cc/tutorials/uno-q/ssh/)开启。
+首次启动 SSH 服务时在本机生成主机密钥。可在板端查看服务状态与镜像身份。
+
+```bash
+cat /etc/buildinfo
+systemctl is-active ssh.service avahi-daemon.service
+systemctl status arduino-router-serial.path arduino-router-serial.service
+ls -l /dev/leds/builtin/
+```
+
+板载 RGB LED 的通道名为 `led1_r/g/b` 和 `led2_r/g/b`，第二组也受系统触发器控制。
+两种产品都预装 Arduino CLI、App CLI、载板工具的 Bash 补全以及 Docker Buildx。
+按电源键短按忽略、长按重启的策略处理。日志上限为 journald 持久和运行时各 50 MiB，
+Docker 每个容器两份 10 MiB 日志。
+
 ## Arduino 运行时
 
 运行时使用 Ubuntu 原生系统库，固定并校验 Arduino 二进制、Zephyr core、上传工具、Bridge 库和容器摘要。
@@ -141,6 +165,36 @@ App Lab 可免密修改板名。arduino-router 停止或重启时会经 GPIO 38 
 云服务需要用户自己的网络和凭据。资源锁、版本和离线范围详见
 [运行时说明](../../components/packages/arduino-unoq-runtime/README.md)。
 
+## 在板端切换 Media Carrier
+
+使用成套的新 `efi` 和 `rootfs`。先在板端检查 EFI 分区已挂载和工具列出的可选项。
+
+```bash
+findmnt --mountpoint /boot/efi
+arduino-linux-config hw list
+arduino-linux-config hw show media-carrier
+```
+
+确认挂载来源是板载 eMMC 的 `efi` 分区且可写。根据实际连接选择配置。
+例如仅连接 CSI0 上的两通道 IMX219 摄像头，保留 USB-C 音视频输出时执行以下命令。
+
+```bash
+sudo arduino-linux-config hw enable media-carrier camera0=type1-2lanes camera1=none display=none
+arduino-linux-config hw show media-carrier
+```
+
+两路摄像头均可选 `none`、`type1-2lanes`、`type1-4lanes`。
+显示屏可选 `none`、`5-dsi-touch-a`、`8-dsi-touch-a` 或 `10-dsi-touch-a`。
+DSI 屏和 USB-C 视频共用 DSI0，选择屏幕后 USB-C 视频关闭。
+确认 `next` 后重启，使用 `cam -l`、`v4l2-ctl --list-devices` 与实际预览检查摄像头。
+恢复 USB-C 音视频输出可执行 `sudo arduino-linux-config hw disable media-carrier` 后重启。
+
+工具修改 EFI 中的活动设备树，保留原始 base 和出厂设备树。若配置后无法正常显示，
+可在 systemd-boot 菜单选择 `flange Arduino UNO Q (factory DTB)` 使用构建时配置启动。
+该入口不改写工具保存的状态。单独重刷 EFI 会覆盖板端选择，需重新核对并应用。
+设备树能合并不保证实际摄像头、触摸或音频工作。命令定义见
+[官方载板工具](https://github.com/arduino/arduino-linux-config/tree/v0.3.0)。
+
 ## Waveshare 10.1" DSI 触摸屏（waveshare-display-10.1a）
 
 适配 UNO Q 插在 [Waveshare UNO-Q-DSI-TOUCH-10.1A](https://docs.waveshare.net/UNO-Q-DSI-TOUCH-10.1A)
@@ -164,12 +218,28 @@ flange flash --yes
   原始尺寸，并以 `touchscreen-inverted-x` + `touchscreen-swapped-x-y` 在内核与显示同向旋转。
   官方 udev 近似校准矩阵依赖 fb0 先于触摸出现，此时被板级 udev 规则置为单位矩阵。
 - 改方向须同时修改 dtso 的触摸属性和 `waveshare-display-setup` 的 `--rotate` 参数。
-- 摄像头接口未启用；4 组 RGB LED 为 `/sys/class/leds/media-carrier:{red,green,blue}{1..4}`。
+- 出厂配置未启用摄像头。4 组 RGB LED 为 `/sys/class/leds/media-carrier:{red,green,blue}{1..4}`。
+- 板端重新应用官方面板配置后采用原生方向。需要板私有横屏和触摸修正时使用出厂入口。
 
 实板（debug）已验证：横屏显示、触摸四角与拖动对齐、12 个载板 LED 与板载 LED 均注册、
 无失败单元。音频与摄像头未验证。
 
 ## 已验证结果与限制
+
+2026-12-26，`arduino-uno-q-default-release` 在 Docker 与 QEMU 中分组件构建并组装为 QDL 包。
+复用了 Ubuntu 基础快照，未做从空缓存开始的单次全量构建。此次没有连接或刷写实板。
+
+- 内核 `7.0.0-g122c2c22d838-flange-unoq+` 配套 1,702 个模块。512 MiB EFI 的 FAT32、
+  9 GiB rootfs 与 3 GiB userdata 的 ext4 均通过只读文件系统检查。
+  QDL 清单的 29 个文件通过长度与 SHA256 校验，主备 GPT 和 34 个可刷写分区的映射通过检查。
+- 从 EFI 取出基础设备树和 9 个 DTBO，从 rootfs 取出 ARM64 合并器，运行
+  [载板检查](../../tests/hardware/arduino_uno_q/README.md#载板设备树)。
+  两路摄像头各 3 种选项、显示 4 种选项，共 36 种组合通过传感器时钟、电源、复位 GPIO、
+  数据通道、载板 LED、屏幕与 USB-C 音频节点检查。另用官方工具验证禁用载板可恢复 USB-C。
+- Waveshare 单独组装 EFI 并检查了出厂设备树的触摸尺寸、旋转属性和载板 LED 引用。
+  该检查复用了默认产品的内核与 initrd，未生成独立的 Waveshare 系统发布包。
+- 官方 `home-climate-monitoring-and-storage` 示例的 MCU 程序使用预置库离线编译成功，
+  未上传、未运行 Python 部分。
 
 2026-11-08，`arduino-uno-q-default-debug` 在 4GB/32GB 实板完成以下验证；
 写入记录中的 36 项均为 `written`。该状态表示工具写入完成，启动及应用结论来自后续独立检查。

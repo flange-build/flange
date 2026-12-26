@@ -21,7 +21,17 @@ local ws101aOverlays = [
   'qrb2210-arduino-imola-carrier-media.dtbo',
 ];
 local ws101aTouchOverlay = 'qrb2210-arduino-uno-q-waveshare-10.1a-touch.dtbo';
+// arduino-linux-config 在板端按需组合这些文件。编译全部候选项，启动时只应用选中的组合。
+local media = 'qrb2210-arduino-imola-carrier-media';
+local carrierOverlays = [
+  'qrb2210-arduino-imola-video_sound-usbc.dtbo',
+  media + '.dtbo',
+] + [
+  media + '-camera-imx219-csi%d-%dlanes.dtbo' % [port, lanes]
+  for port in [0, 1] for lanes in [2, 4]
+] + [media + '-panel-%din_touch_a-dsi.dtbo' % size for size in [5, 8, 10]];
 {
+  local selfKernelCommit = self.sources['linux-unoq'].commit,
   board: 'arduino-uno-q',
   platform: 'qualcommqrb2210',
   soc: 'qrb2210',
@@ -50,12 +60,17 @@ local ws101aTouchOverlay = 'qrb2210-arduino-uno-q-waveshare-10.1a-touch.dtbo';
       CONFIG_FW_LOADER_COMPRESS: 'y',
       CONFIG_FW_LOADER_COMPRESS_ZSTD: 'y',
       CONFIG_GPIO_CDEV: 'y',
+      // libcamera 使用 DMA-BUF 堆分配相机缓冲区，权限由上游 60-libcamera.rules 设置。
+      CONFIG_DMABUF_HEAPS: 'y',
+      CONFIG_DMABUF_HEAPS_SYSTEM: 'y',
+      CONFIG_DMABUF_HEAPS_CMA: 'y',
       CONFIG_USB_CONFIGFS: 'y',
       CONFIG_USB_CONFIGFS_F_FS: 'y',
       CONFIG_USB_F_FS: 'y',
       // 自有内核与模块统一构建，不强制未配置的模块签名密钥。
       CONFIG_MODULE_SIG_FORCE: 'n',
-      CONFIG_LOCALVERSION: '"-flange-unoq"',
+      // hw list 以 7.0.0-g122c2c22d838 为最低版本，保留真实源码身份和 flange 后缀。
+      CONFIG_LOCALVERSION: '"-g' + selfKernelCommit[:12] + '-flange-unoq"',
       CONFIG_LOCALVERSION_AUTO: 'n',
       // debug 保留 DWARF（调试信息）；release 不携带内核调试符号，驱动集合相同。
       CONFIG_DEBUG_INFO_NONE: if variant == 'release' then 'y' else 'n',
@@ -73,11 +88,12 @@ local ws101aTouchOverlay = 'qrb2210-arduino-uno-q-waveshare-10.1a-touch.dtbo';
   },
   boot: {
     kernel_args: 'earlycon console=ttyMSM0,115200n8 root=PARTLABEL=rootfs rootwait rw',
-    overlays: { intree: if ws101a then ws101aOverlays else [],
+    overlays: { intree: carrierOverlays,
                 vendor: [], board: if ws101a then [ws101aTouchOverlay] else [],
                 package: [], enabled: [] },
   },
   rootfs+: {
+    hostname: 'uno-q',
     default_user: 'arduino',
     // release 与官方镜像一致：不预设口令，构建期置为空口令且立即过期，由 App Lab 首次连接时
     // 引导设置（见 qualcommqrb2210 rootfs 的 _post_customize）。debug 保留研发用默认口令。
