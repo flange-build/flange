@@ -219,7 +219,10 @@ class FlashConfigGenerator:
             cap = SPI_NOR_SIZE - SPI_IMG_ALIGN
             spi_out.write_bytes(data[:cap] if len(data) > cap else data)
         elif config.get("flash_spi_loader") and config.get("platform") == "rockchip":
-            build_spi_image(target_dir / "bootloader", spi_out)
+            # 引擎在暂存区生成刷写文件，合成输入来自已发布的上游 bootloader。
+            bootloader = (context.target_dir if context else target_dir) / "bootloader"
+            spi_out.parent.mkdir(parents=True, exist_ok=True)
+            build_spi_image(bootloader, spi_out)
 
         # 发布顺序刻意为 parameter → flash config。中断发生在两者之间时，旧清单
         # 的摘要会与新 parameter 不符，preflight 必然失败；反向顺序会放行旧布局。

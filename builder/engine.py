@@ -7,11 +7,13 @@ import os
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 
 from builder.app import AppBuilder
-from builder.artifacts import Artifact, ArtifactSpec
+from builder.artifacts import ArtifactManifest, ArtifactSpec
 from builder.cache import BuildCache
 from builder.component_plan import create_component_plan
 from builder.config.apps import gather_custom_packages
@@ -213,18 +215,20 @@ class BuildEngine:
                     )
                     builder.app_report = self._app_report
                     outputs = builder.execute(plan)
-                    self._outputs[component] = outputs
-                    extras = self._collect_artifacts(plan, outputs)
-                    if component == "image":
-                        FlashConfigGenerator().generate(
-                            self.config,
-                            self.context.target_dir,
-                            context=self.context,
-                            source=self.source,
+                    with self._publication(component) as staging:
+                        extras = self._collect_artifacts(plan, outputs, staging / component)
+                        if component == "image":
+                            FlashConfigGenerator().generate(
+                                self.config, staging, context=self.context, source=self.source
+                            )
+                        manifest = self.cache.store(
+                            plan, before, manifests, extra_outputs=extras, staging_root=staging
                         )
-                    manifests[component] = self.cache.store(
-                        plan, before, manifests, extra_outputs=extras
-                    )
+                        if component == "bootloader":
+                            self._retain_image_firmware(staging, manifest)
+                    manifests[component] = manifest
+                    self._outputs[component] = outputs
+                    self.output.status("产物已发布")
                 self.output.phase_end(component, success=True)
             except BaseException as exc:
                 self.output.phase_end(component, success=False, error=exc)
@@ -237,66 +241,107 @@ class BuildEngine:
         module = load_platform(self.config)
         return getattr(module, "ARTIFACT_NAMES", {})
 
-    def _collect_artifacts(self, plan: TaskPlan, outputs: dict) -> tuple[ArtifactSpec, ...]:
-        """在独立目录收集并验证完整输出，再一次替换组件目录。"""
+    def _retain_image_firmware(self, staging: Path, bootloader: ArtifactManifest) -> None:
+        """同一 bootloader 强制重建时，保留由 image 发布在其目录中的 SPI 固件。"""
+        relative = Path("bootloader/spi.img")
+        spi = self.context.target_dir / relative
+        if not spi.is_file() or (staging / relative).exists(follow_symlinks=False):
+            return
+        image = self.cache.load("image")
+        previous = self.cache.load("bootloader")
+        if not image or not previous or previous.input_digest != bootloader.input_digest:
+            return
+        if image.dependencies.get("bootloader") != bootloader.identity:
+            return
+        for item in image.artifacts:
+            if item.path == spi and item.kind == "file" and item.validate():
+                shutil.copy2(spi, staging / relative)
+                return
+
+    @contextmanager
+    def _publication(self, component: str) -> Iterator[Path]:
+        """目标锁内先完成暂存，再切换目录和刷写文件。任一步失败都逆序撤回。"""
+        root = self.context.target_dir
+        root.mkdir(parents=True, exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=f".{component}-", dir=root))
+        moves: list[tuple[Path, Path]] = []
+        keep_backup = False
+
+        def move(source: Path, destination: Path) -> None:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            # 先登记，覆盖 rename 已执行、Python 尚未返回时收到取消的情况。
+            moves.append((source, destination))
+            source.rename(destination)
+
+        try:
+            yield staging
+            paths = [Path(component)]
+            if component == "image":
+                # 只移动本次生成的文件，保留 bootloader 目录里的上游输入。
+                # 最先撤下旧刷写清单，最后才装入新清单。
+                paths.extend(
+                    Path(name)
+                    for name in ("bootloader/spi.img", "parameter.txt", "flash-config.json")
+                    if (staging / name).exists()
+                )
+            for path in reversed(paths):
+                if (root / path).exists(follow_symlinks=False):
+                    move(root / path, staging / ".previous" / path)
+            for path in paths:
+                move(staging / path, root / path)
+        except BaseException as exc:
+            for source, destination in reversed(moves):
+                try:
+                    if destination.exists(follow_symlinks=False):
+                        destination.rename(source)
+                except BaseException as error:
+                    keep_backup = True
+                    exc.add_note(f"恢复 {source} 失败，暂存区保留在 {staging}：{error}")
+            raise
+        finally:
+            if not keep_backup:
+                try:
+                    shutil.rmtree(staging)
+                except OSError as error:
+                    self.output.warning(f"发布暂存区清理失败，已保留 {staging}：{error}")
+
+    def _collect_artifacts(
+        self, plan: TaskPlan, outputs: dict, staging: Path
+    ) -> tuple[ArtifactSpec, ...]:
+        """复制到暂存区，附加产物声明仍使用最终路径。"""
         component = plan.task_id
         destination = self.context.target_dir / component
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        staging = Path(tempfile.mkdtemp(prefix=f".{component}-", dir=destination.parent))
-        # mkdtemp 固定 0700，而 rename 会把这个私有权限原样带成正式产物目录权限：
-        # 构建在容器内以 root 执行，宿主机上以普通用户运行的 flange flash 便读不到产物。
+        staging.mkdir()
+        # 容器内 root 创建的目录发布后必须允许宿主机读取。
         staging.chmod(0o755)
-        backup = destination.with_name(f".{component}-previous")
         extra = []
-        try:
-            names = self._get_artifact_names()
-            published_names = set()
-            for key, source in outputs.items():
-                if source is None:
-                    continue
-                source = Path(source)
-                if not source.exists() and not source.is_symlink():
-                    raise BuildError(f"{component} 声明的产物不存在: {source}")
-                filename = names.get((component, key), source.name)
-                if Path(filename).name != filename or filename in {".", "..", ""}:
-                    raise ValueError(f"非法产物文件名: {filename!r}")
-                if filename in published_names:
-                    raise ValueError(f"重复产物文件名: {filename!r}")
-                published_names.add(filename)
-                target = staging / filename
-                if source.is_symlink():
-                    target.symlink_to(source.readlink())
-                    kind = "symlink"
-                elif source.is_dir():
-                    # QDL 发布目录包含多个稀疏文件系统镜像，目录复制也必须保留空洞。
-                    shutil.copytree(source, target, symlinks=True, copy_function=_copy_sparse)
-                    kind = "tree"
-                else:
-                    _copy_sparse(source, target)
-                    kind = "file"
-                extra.append(ArtifactSpec(str(key), destination / filename, kind=kind))
-            for spec in plan.outputs:
-                if spec.path.is_relative_to(destination):
-                    Artifact.capture(
-                        replace(spec, path=staging / spec.path.relative_to(destination))
-                    )
-            if backup.exists():
-                shutil.rmtree(backup)
-            if destination.exists():
-                destination.rename(backup)
-            try:
-                staging.rename(destination)
-            except BaseException:
-                if backup.exists():
-                    backup.rename(destination)
-                raise
-            if backup.exists():
-                shutil.rmtree(backup)
-            self.output.status("产物已发布")
-            return tuple(extra)
-        finally:
-            if staging.exists():
-                shutil.rmtree(staging)
+        names = self._get_artifact_names()
+        published_names = {"manifest.json"}
+        for key, source in outputs.items():
+            if source is None:
+                continue
+            source = Path(source)
+            if not source.exists() and not source.is_symlink():
+                raise BuildError(f"{component} 声明的产物不存在: {source}")
+            filename = names.get((component, key), source.name)
+            if Path(filename).name != filename or filename in {".", "..", ""}:
+                raise ValueError(f"非法产物文件名: {filename!r}")
+            if filename in published_names:
+                raise ValueError(f"重复产物文件名: {filename!r}")
+            published_names.add(filename)
+            target = staging / filename
+            if source.is_symlink():
+                target.symlink_to(source.readlink())
+                kind = "symlink"
+            elif source.is_dir():
+                # QDL 发布目录包含多个稀疏文件系统镜像，目录复制也必须保留空洞。
+                shutil.copytree(source, target, symlinks=True, copy_function=_copy_sparse)
+                kind = "tree"
+            else:
+                _copy_sparse(source, target)
+                kind = "file"
+            extra.append(ArtifactSpec(str(key), destination / filename, kind=kind))
+        return tuple(extra)
 
     def _get_builder(self, component: str):
         if component == "device-tree-overlay":

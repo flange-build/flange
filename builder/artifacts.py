@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import stat
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -172,9 +172,20 @@ class ArtifactManifest:
         except (OSError, ValueError, TypeError, KeyError):
             return None
 
-    def write(self, path: Path) -> None:
+    def write(
+        self, path: Path, *, relocate: tuple[Path, Path] | None = None
+    ) -> ArtifactManifest:
+        """按实际路径校验。整批移动时只将清单中的路径换成发布位置。"""
         if not self.validate():
             raise ValueError(f"任务 {self.task_id} 产物验证失败，拒绝发布成功清单")
-        atomic_write(
-            path, json.dumps(self.to_dict(), ensure_ascii=False, sort_keys=True, indent=2) + "\n"
-        )
+        published = self
+        if relocate is not None:
+            source, destination = relocate
+            records = tuple(
+                replace(item, path=destination / item.path.relative_to(source))
+                for item in self.artifacts
+            )
+            published = replace(self, artifacts=records)
+        content = json.dumps(published.to_dict(), ensure_ascii=False, sort_keys=True, indent=2)
+        atomic_write(path, content + "\n")
+        return published

@@ -170,26 +170,33 @@ python -m pytest -s tests/tla
 设为包含 `flange.toml` 的工作区目录，运行 `python -m pytest -s tests/tla -k image_plans`。
 TLC（TLA+ 模型检查器）在 pytest 临时目录中运行，`-s` 显示状态数和反例轨迹。
 
-2026-12-26 在宿主机上检查了以下有限模型。未执行目标编译或设备操作。
+2026-12-26 在宿主机上检查了以下有限模型。TLC 检查范围不含目标编译或设备操作。
 
 | 模型 | 输入与检查范围 | TLC 结果 |
 | --- | --- | --- |
 | [ImagePlan](../tests/tla/ImagePlan.tla) | 读取 `BuildEngine.plan("image")`，逐步对照平台依赖图、启用条件和 `TaskPlan.dependencies`，检查顺序、遗漏和重复 | 27 块板、134 个内置目标，共 1,176 个不同状态，通过 |
 | [BuildLocks](../tests/tla/BuildLocks.tla) | 两个 App 构建共享 APT 缓存，目标相同或不同，另一个进程清理第一个目标。检查目标锁重入、资源互斥、异常释放和终止 | 814 个不同状态，通过，未发现死锁 |
-| [Publication](../tests/tla/Publication.tla) | 一次持锁的非 App 组件发布，覆盖旧产物有效、损坏或缺失，强制构建、指纹变化、重命名及写清单失败 | 200 个不同状态，缓存命中条件、失败不写新成功清单、早期失败回滚和终止通过 |
+| [Publication](../tests/tla/Publication.tla) | 一次持锁的非 App 组件发布，包含组件目录和至多 3 个刷写附属文件。各项可有效、缺失或损坏，覆盖强制构建、指纹变化、写清单失败、切换失败与取消 | 480 个初始状态，13,448 个不同状态。命中条件、先校验后发布、刷写清单最后安装、失败恢复与终止均通过 |
 
 启用 Alpine 层后，`ImagePlan` 检查了 136 个目标、1,192 个不同状态，全部通过。
 其中 134 个内置目标的执行顺序与依赖未变，新增目标为 `luckfox-pico-pro-max-alpine-debug`
 和 `luckfox-pico-pro-max-alpine-release`。
 
-**保留旧版本的性质未通过。** [PreservePrevious](../tests/tla/PreservePrevious.cfg)
-单独检查失败后旧产物和清单是否仍在。TLC 给出 7 个状态的反例，退出码为 12。
-测试读取该轨迹，在临时工作区用模拟配方重建 `kernel` 并改变文件输入。
-真实引擎替换目录、删除备份后才发现指纹变化，最终留下无清单的新文件。
-反例测试通过表示复现成功。修复发布逻辑后，应同步修改模型并将该性质纳入正常检查。
+[PreservePrevious](../tests/tla/PreservePrevious.cfg) 要求发布失败时正式路径恢复到本次发布前的状态，包括原来缺失的文件。
+它已纳入[常规检查](../tests/tla/Publication.cfg)。在工具仓库根目录运行以下回归测试，
+无需 Java 或设备。
+
+```bash
+python -m pytest tests/builder/test_engine.py tests/builder/test_image_publication.py
+```
+
+[引擎测试](../tests/builder/test_engine.py)重放强制构建 `kernel` 时输入变化的场景。
+构建必须报错，原清单和文件仍可校验，输入恢复后可以再次命中。
+[镜像测试](../tests/builder/test_image_publication.py)在生成刷写文件、写清单及逐项替换时注入故障，
+核对正式路径上的文件内容、清单和缓存状态。模型将一次发布视为一个组件，回滚不跨越已提交的上游任务。
 
 锁和发布模型假设外部操作最终返回、调度满足弱公平、备份恢复自身成功。
-它们未覆盖进程崩溃、断电、目标锁外的读写、跨目录的镜像附属文件或 App 自身的发布路径。
+它们未覆盖进程崩溃、断电、目标锁外的读写或 App 自身的发布路径。
 
 ## 6. 同步文档并提交
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from builder.artifacts import ArtifactManifest, ArtifactSpec
@@ -98,6 +99,7 @@ class BuildCache:
         manifests: Mapping[str, ArtifactManifest],
         *,
         extra_outputs: Sequence[ArtifactSpec] = (),
+        staging_root: Path | None = None,
     ) -> ArtifactManifest:
         """构建前后身份一致才发布；取消或失败均不会创建成功记录。"""
         identities = self.dependency_identities(plan, manifests)
@@ -108,12 +110,22 @@ class BuildCache:
         for output in extra_outputs:
             if output.name not in declared:
                 declared[output.name] = output
+        path = self.manifest_path(plan.task_id)
+        outputs = tuple(declared.values())
+        relocate = None
+        if staging_root is not None:
+            # 保持计划和上游指纹不变，只从本次暂存区读取待发布的输出。
+            path = staging_root / path.relative_to(self.target_dir)
+            outputs = tuple(
+                replace(item, path=staging_root / item.path.relative_to(self.target_dir))
+                for item in outputs
+            )
+            relocate = (staging_root, self.target_dir)
         manifest = ArtifactManifest.capture(
             plan.task_id,
             after.digest,
-            tuple(declared.values()),
+            outputs,
             input_segments=after.segments,
             dependencies=identities,
         )
-        manifest.write(self.manifest_path(plan.task_id))
-        return manifest
+        return manifest.write(path, relocate=relocate)
